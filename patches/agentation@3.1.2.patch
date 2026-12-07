@@ -1,0 +1,26 @@
+diff --git a/dist/index.js b/dist/index.js
+index 7082d5c43e122c12fce669b1c65b17f4156ef5a2..a22235662f6e7b8e14509137c13033f78d4c40ac 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1671,7 +1671,7 @@ var AnnotationEditor = (0, import_react7.forwardRef)(function AnnotationEditor2(
+                 {
+                   className: styles_module_default.submit,
+                   style: {
+-                    backgroundColor: accentColor,
++                    backgroundColor: `var(--agentation-submit-background, ${accentColor})`,
+                     opacity: text.trim() || allowEmpty ? 1 : 0.4
+                   },
+                   onClick: handleSubmit,
+diff --git a/dist/index.mjs b/dist/index.mjs
+index f716ae8b6527d7c6476503c741cffb47e9d9a740..7f9a4e6dbb390b31bcc7ccde02f35ae63704a952 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -1598,7 +1598,7 @@ var AnnotationEditor = forwardRef(function AnnotationEditor2({
+                 {
+                   className: styles_module_default.submit,
+                   style: {
+-                    backgroundColor: accentColor,
++                    backgroundColor: `var(--agentation-submit-background, ${accentColor})`,
+                     opacity: text.trim() || allowEmpty ? 1 : 0.4
+                   },
+                   onClick: handleSubmit,

@@ -1,0 +1,18 @@
+{
+  "productName": "Devin",
+  "version": "0.1.0",
+  "identifier": "local.devin.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm prepare:app",
+    "beforeBuildCommand": "pnpm prepare:app",
+    "frontendDist": "../../dashboard/dist"
+  },
+  "app": { "windows": [], "security": { "csp": null } },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "resources": { "sidecar/": "sidecar/" },
+    "icon": ["icons/icon.png", "icons/icon.icns"],
+    "macOS": { "minimumSystemVersion": "11.0", "signingIdentity": "-" }
+  }
+}

@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+  - packages/*
+allowBuilds:
+  esbuild: true
+patchedDependencies:
+  agentation@3.1.2: patches/agentation@3.1.2.patch

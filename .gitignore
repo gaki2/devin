@@ -1,0 +1,9 @@
+node_modules/
+dist/
+build/
+.DS_Store
+*.tsbuildinfo
+target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/sidecar/
+.pnpm-store/

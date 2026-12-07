@@ -1,0 +1,17 @@
+{
+  "name": "@devin/daemon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:live": "DEVIN_LIVE_TEST=1 node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@devin/contracts": "workspace:*"
+  },
+  "exports": {
+    "./entry": "./src/index.mjs"
+  }
+}

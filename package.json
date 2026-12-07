@@ -1,0 +1,23 @@
+{
+  "name": "devin-workspace",
+  "private": true,
+  "packageManager": "pnpm@12.1.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm build && pnpm start",
+    "start": "pnpm --filter @devin/daemon start",
+    "devin": "node packages/cli/bin/devin.mjs",
+    "setup:codex": "pnpm build && node packages/cli/setup-codex.mjs",
+    "build": "pnpm --filter @devin/contracts build && pnpm --filter @devin/dashboard build",
+    "desktop": "pnpm --filter @devin/desktop dev",
+    "build:mac": "pnpm --filter @devin/desktop bundle",
+    "test": "pnpm --filter @devin/contracts build && pnpm -r --if-present test",
+    "format": "biome format --write .",
+    "format:check": "biome format ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.4.12"
+  }
+}

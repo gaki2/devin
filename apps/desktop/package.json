@@ -1,0 +1,15 @@
+{
+  "name": "@devin/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:app": "pnpm --workspace-root build && node prepare-service.mjs",
+    "dev": "node tauri.mjs dev",
+    "bundle": "node tauri.mjs build --bundles app"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.10.0",
+    "esbuild": "^0.27.0"
+  }
+}
