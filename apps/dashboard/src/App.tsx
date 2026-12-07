@@ -29,6 +29,7 @@ export function App() {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [fold, setFold] = useState<Record<string, boolean>>({});
+  const [resultFold, setResultFold] = useState<Record<string, boolean>>({});
   const generation = useRef(0);
   const requestsInFlight = useRef(0);
   const refresh = useCallback(async () => {
@@ -64,27 +65,38 @@ export function App() {
   const notify = toast.message;
   const servers = data?.servers ?? [];
   const groups = data?.groups ?? [];
-  const running = servers.filter((s) => s.status === "running").length;
   const term = query.trim().toLowerCase();
-  const buckets = [...groups, undefined]
-    .map((group) => {
-      const members = servers.filter((s) => (s.groupId || null) === (group?.id || null));
-      const matchGroup = term && group?.name.toLowerCase().includes(term);
-      const visible = members.filter(
-        (s) =>
-          (filter === "all" || s.status === filter) &&
-          (!term ||
-            matchGroup ||
-            [s.name, s.project, s.chatName, s.cwd, s.port, shortAddress(s)]
-              .join(" ")
-              .toLowerCase()
-              .includes(term)),
-      );
-      const groupOnly = group && !members.length && filter === "all" && (!term || matchGroup);
-      return { group, members, visible, show: !!(visible.length || groupOnly) };
-    })
-    .filter((b) => b.show);
-  const visibleServers = buckets.reduce((sum, bucket) => sum + bucket.visible.length, 0);
+  const filtered = !!term || filter !== "all";
+  const counts = { all: 0, running: 0, stopped: 0 };
+  const buckets = [...groups, undefined].flatMap((group) => {
+    const members = servers.filter((s) => s.groupId === (group?.id ?? null));
+    const matchGroup = !term || group?.name.toLowerCase().includes(term);
+    const matching = matchGroup
+      ? members
+      : members.filter((s) =>
+          [s.name, s.project, s.chatName, s.cwd, s.port, shortAddress(s)]
+            .join(" ")
+            .toLowerCase()
+            .includes(term),
+        );
+    for (const server of matching) counts[server.status]++;
+    counts.all += matching.length;
+    const visible = filter === "all" ? matching : matching.filter((s) => s.status === filter);
+    const emptyGroup = group && !members.length && filter === "all" && matchGroup;
+    return visible.length || emptyGroup ? [{ group, members, visible }] : [];
+  });
+  const firstWithServers = buckets.find((bucket) => bucket.visible.length);
+  const expandedGroups = filtered ? resultFold : fold;
+  const setExpandedGroups = filtered ? setResultFold : setFold;
+  function updateQuery(value: string) {
+    setQuery(value);
+    setResultFold({});
+  }
+  function updateFilter(value: Filter) {
+    if (value === filter) return;
+    setFilter(value);
+    setResultFold({});
+  }
   const empty = !groups.length && !servers.length;
   return (
     <div className="app-shell">
@@ -108,18 +120,7 @@ export function App() {
       <main className="dashboard" tabIndex={-1} aria-labelledby="dashboard-title">
         <div className="page-heading">
           <h1 id="dashboard-title">서버 대시보드</h1>
-          <dl className="metrics">
-            {[
-              { label: "실행 중", value: running },
-              { label: "그룹", value: groups.length },
-              { label: "종료됨", value: servers.length - running },
-            ].map(({ label, value }) => (
-              <div className="metric" key={label}>
-                <dt className="metric-label">{label}</dt>
-                <dd className="metric-value">{data ? value : "–"}</dd>
-              </div>
-            ))}
-          </dl>
+          {data && <span className="group-count">그룹 {groups.length}개</span>}
         </div>
         <section className="server-area" aria-labelledby="servers-title">
           <div className="list-controls">
@@ -134,9 +135,10 @@ export function App() {
                     key={f.id}
                     aria-pressed={filter === f.id}
                     aria-controls="server-results"
-                    onClick={() => setFilter(f.id)}
+                    onClick={() => updateFilter(f.id)}
                   >
-                    {f.label}
+                    {f.label} <span className="filter-count">{data ? counts[f.id] : "–"}</span>
+                    <span className="sr-only">개</span>
                   </button>
                 ))}
               </fieldset>
@@ -149,14 +151,14 @@ export function App() {
                   aria-controls="server-results"
                   placeholder="서버 검색"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => updateQuery(e.target.value)}
                 />
                 {query && (
                   <button
                     type="button"
                     aria-label="검색 지우기"
                     onClick={() => {
-                      setQuery("");
+                      updateQuery("");
                       search.current?.focus();
                     }}
                   >
@@ -167,7 +169,7 @@ export function App() {
             </div>
           </div>
           <span className="sr-only" role="status" aria-atomic="true">
-            {data ? `표시된 서버 ${visibleServers}개` : ""}
+            {data ? `표시된 서버 ${counts[filter]}개` : ""}
           </span>
           {error && (
             <div className="connection-error" role="alert">
@@ -197,7 +199,7 @@ export function App() {
                       variant="outline"
                       size="sm"
                       onClick={() => {
-                        setQuery("");
+                        updateQuery("");
                         setFilter("all");
                         search.current?.focus();
                       }}
@@ -210,7 +212,8 @@ export function App() {
                 <div className="group-list">
                   {buckets.map(({ group, members, visible }) => {
                     const key = group?.id ?? "__ungrouped";
-                    const expanded = fold[key] ?? (!group || !!term || filter !== "all");
+                    const expanded =
+                      expandedGroups[key] ?? (filtered || group === firstWithServers?.group);
                     return (
                       <ServerSection
                         key={key}
@@ -218,7 +221,7 @@ export function App() {
                         members={members}
                         visible={visible}
                         expanded={expanded}
-                        toggle={() => setFold((prev) => ({ ...prev, [key]: !expanded }))}
+                        toggle={() => setExpandedGroups((prev) => ({ ...prev, [key]: !expanded }))}
                         notify={notify}
                         edit={
                           group

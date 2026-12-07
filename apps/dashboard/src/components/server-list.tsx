@@ -3,13 +3,10 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
-  Folder,
   FolderOpen,
-  Layers2,
   MessageSquare,
   Pencil,
   Trash2,
-  Unplug,
 } from "lucide-react";
 import { useId, useState } from "react";
 import {
@@ -39,6 +36,9 @@ export function ServerRow({
   const url = webAddress(server);
   const chat = chatAddress(server.threadId);
   const name = serverName(server);
+  const title = server.name || name;
+  const subtitle =
+    server.project && server.project !== title ? server.project : `포트 ${server.port}`;
   const address = shortAddress(server);
   const roleName = server.name && server.name !== name ? ` ${server.name}` : "";
   const identity = `${name}${roleName} (포트 ${server.port})`;
@@ -53,14 +53,8 @@ export function ServerRow({
           onClick={() => setExpanded(!expanded)}
           title="작업 폴더 보기"
         >
-          <span className="server-folder" aria-hidden="true">
-            <Folder aria-hidden="true" size={17} strokeWidth={1.65} />
-          </span>
           <span className="server-identity">
-            <strong>{name}</strong>{" "}
-            <small>
-              {server.name && server.name !== name ? server.name : `포트 ${server.port}`}
-            </small>
+            <strong>{title}</strong> <small>{subtitle}</small>
           </span>
           <span className="sr-only">{roleName ? ` · 포트 ${server.port}` : ""} · 작업 폴더</span>
         </button>
@@ -171,10 +165,16 @@ export function ServerSection({
   const groupName = group?.name || "그룹 없음";
   const running = members.filter((server) => server.status === "running");
   const stopping = members.some((server) => pending.has(server.id));
+  const visibleIds = new Set(visible.map((server) => server.id));
+  const showGroupStop = running.every((server) => visibleIds.has(server.id));
+  const Chevron = expanded ? ChevronDown : ChevronRight;
   const primary = members.find((s) => s.id === group?.primaryId);
   const url = webAddress(primary);
   return (
-    <section aria-labelledby={titleId} className="server-section">
+    <section
+      aria-labelledby={titleId}
+      className={group ? "server-section" : "server-section ungrouped-section"}
+    >
       <div className="group-heading">
         <h3 className="group-heading-title">
           <button
@@ -184,39 +184,38 @@ export function ServerSection({
             aria-expanded={expanded}
             aria-controls={panelId}
           >
-            <span className={`group-icon ${group ? "" : "ungrouped"}`} aria-hidden="true">
-              {group ? (
-                <Layers2 aria-hidden="true" size={17} />
-              ) : (
-                <Unplug aria-hidden="true" size={17} />
-              )}
-            </span>
+            <Chevron className="group-chevron" aria-hidden="true" size={15} />
             <span id={titleId} className="group-title">
               {groupName}
             </span>
             <span className="group-progress" aria-hidden="true">
-              {running.length}/{members.length} 실행 중
+              {visible.length < members.length
+                ? `${members.length}개 중 ${visible.length}개 표시`
+                : `${running.length}/${members.length} 실행 중`}
             </span>
             <span className="sr-only">
               서버 {members.length}개 중 {running.length}개 실행 중
+              {visible.length < members.length && ` · 조건에 맞는 서버 ${visible.length}개`}
             </span>
-            {expanded ? (
-              <ChevronDown aria-hidden="true" size={14} />
-            ) : (
-              <ChevronRight aria-hidden="true" size={14} />
-            )}
           </button>
         </h3>
         {group && (
           <div className="group-actions">
-            {url && (
+            {url && primary && (
               <a
-                className={buttonVariants({ variant: "outline", size: "sm" })}
+                className={buttonVariants({
+                  variant: "outline",
+                  size: "sm",
+                  className: "group-primary",
+                })}
                 href={url}
+                title={`${primary.name || serverName(primary)} 열기`}
                 target="_blank"
                 rel="noreferrer"
               >
-                대표 화면<span className="sr-only"> · {groupName} 브라우저에서 열기</span>
+                <span className="group-primary-label">{primary.name || serverName(primary)}</span>{" "}
+                열기
+                <span className="sr-only"> · {groupName} 대표 화면을 브라우저에서 열기</span>
                 <ArrowUpRight aria-hidden="true" size={13} />
               </a>
             )}
@@ -230,27 +229,30 @@ export function ServerSection({
             >
               <Pencil aria-hidden="true" size={14} />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="stop-button"
-              title={stopping ? "종료 중" : `실행 중인 서버 ${running.length}개 종료`}
-              aria-label={`${group.name} 그룹 종료`}
-              disabled={!running.length || stopping}
-              aria-busy={stopping}
-              onClick={() => stop(running, group.name)}
-            >
-              <Trash2 aria-hidden="true" size={15} />
-            </Button>
+            {showGroupStop && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="stop-button"
+                title={stopping ? "종료 중" : `실행 중인 서버 ${running.length}개 종료`}
+                aria-label={`${group.name} 그룹 종료 · 실행 중인 서버 ${running.length}개`}
+                disabled={!running.length || stopping}
+                aria-busy={stopping}
+                onClick={() => stop(running, group.name)}
+              >
+                <Trash2 aria-hidden="true" size={15} />
+                그룹 종료
+              </Button>
+            )}
           </div>
         )}
       </div>
-      <div id={panelId} hidden={!expanded}>
+      <div className="group-members" id={panelId} hidden={!expanded}>
         {expanded &&
           (visible.length > 0 ? (
             <div>
               <div className="row-columns" aria-hidden="true">
-                <span>프로젝트 / 서버</span>
+                <span>서버 / 프로젝트</span>
                 <span>상태</span>
                 <span>접속 주소</span>
                 <span>실행한 채팅</span>
