@@ -9,15 +9,9 @@ import { Button } from "./components/ui/button";
 import { api, type Dashboard, type Group, shortAddress } from "./types";
 import { useStopServers } from "./use-stop-servers";
 
-type Filter = "all" | "running" | "stopped";
 type OpenDialog =
   | { type: "settings"; trigger: HTMLElement }
   | { type: "group"; group: Group; trigger: HTMLElement };
-const filters: { id: Filter; label: string }[] = [
-  { id: "all", label: "전체" },
-  { id: "running", label: "실행 중" },
-  { id: "stopped", label: "종료됨" },
-];
 
 export function App() {
   const [data, setData] = useState<Dashboard | null>(null);
@@ -26,9 +20,9 @@ export function App() {
   const [settingsContainer, setSettingsContainer] = useState<HTMLElement | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const feedback = useAgentation();
-  const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [fold, setFold] = useState<Record<string, boolean>>({});
+  const [resultFold, setResultFold] = useState<Record<string, boolean>>({});
   const generation = useRef(0);
   const requestsInFlight = useRef(0);
   const refresh = useCallback(async () => {
@@ -62,30 +56,30 @@ export function App() {
   }, [refresh]);
   const { pending, stop } = useStopServers(refresh);
   const notify = toast.message;
-  const servers = data?.servers ?? [];
+  const servers = data?.servers.filter((server) => server.status === "running") ?? [];
   const groups = data?.groups ?? [];
-  const running = servers.filter((s) => s.status === "running").length;
   const term = query.trim().toLowerCase();
-  const buckets = [...groups, undefined]
-    .map((group) => {
-      const members = servers.filter((s) => (s.groupId || null) === (group?.id || null));
-      const matchGroup = term && group?.name.toLowerCase().includes(term);
-      const visible = members.filter(
-        (s) =>
-          (filter === "all" || s.status === filter) &&
-          (!term ||
-            matchGroup ||
-            [s.name, s.project, s.chatName, s.cwd, s.port, shortAddress(s)]
-              .join(" ")
-              .toLowerCase()
-              .includes(term)),
-      );
-      const groupOnly = group && !members.length && filter === "all" && (!term || matchGroup);
-      return { group, members, visible, show: !!(visible.length || groupOnly) };
-    })
-    .filter((b) => b.show);
-  const visibleServers = buckets.reduce((sum, bucket) => sum + bucket.visible.length, 0);
-  const empty = !groups.length && !servers.length;
+  const buckets = [...groups, undefined].flatMap((group) => {
+    const members = servers.filter((s) => s.groupId === (group?.id ?? null));
+    const matchGroup = !term || group?.name.toLowerCase().includes(term);
+    const visible = matchGroup
+      ? members
+      : members.filter((s) =>
+          [s.name, s.project, s.chatName, s.cwd, s.port, shortAddress(s)]
+            .join(" ")
+            .toLowerCase()
+            .includes(term),
+        );
+    return visible.length ? [{ group, members, visible }] : [];
+  });
+  const visibleCount = buckets.reduce((sum, bucket) => sum + bucket.visible.length, 0);
+  const expandedGroups = term ? resultFold : fold;
+  const setExpandedGroups = term ? setResultFold : setFold;
+  function updateQuery(value: string) {
+    setQuery(value);
+    setResultFold({});
+  }
+  const empty = !servers.length;
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -107,67 +101,41 @@ export function App() {
       </header>
       <main className="dashboard" tabIndex={-1} aria-labelledby="dashboard-title">
         <div className="page-heading">
-          <h1 id="dashboard-title">서버 대시보드</h1>
-          <dl className="metrics">
-            {[
-              { label: "실행 중", value: running },
-              { label: "그룹", value: groups.length },
-              { label: "종료됨", value: servers.length - running },
-            ].map(({ label, value }) => (
-              <div className="metric" key={label}>
-                <dt className="metric-label">{label}</dt>
-                <dd className="metric-value">{data ? value : "–"}</dd>
-              </div>
-            ))}
-          </dl>
+          <div className="page-title">
+            <h1 id="dashboard-title">실행 중인 서버</h1>
+            {data && <span className="server-count">{servers.length}개</span>}
+          </div>
+          <div className="search-field">
+            <Search size={15} aria-hidden="true" />
+            <input
+              ref={search}
+              type="text"
+              aria-label="서버 검색"
+              aria-controls="server-results"
+              placeholder="서버 검색"
+              value={query}
+              onChange={(e) => updateQuery(e.target.value)}
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="검색 지우기"
+                onClick={() => {
+                  updateQuery("");
+                  search.current?.focus();
+                }}
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
         <section className="server-area" aria-labelledby="servers-title">
-          <div className="list-controls">
-            <h2 id="servers-title" className="sr-only">
-              서버 목록
-            </h2>
-            <div className="list-tools">
-              <fieldset className="filter-bar" aria-label="서버 상태 필터">
-                {filters.map((f) => (
-                  <button
-                    type="button"
-                    key={f.id}
-                    aria-pressed={filter === f.id}
-                    aria-controls="server-results"
-                    onClick={() => setFilter(f.id)}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </fieldset>
-              <div className="search-field">
-                <Search size={15} aria-hidden="true" />
-                <input
-                  ref={search}
-                  type="text"
-                  aria-label="서버 검색"
-                  aria-controls="server-results"
-                  placeholder="서버 검색"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                {query && (
-                  <button
-                    type="button"
-                    aria-label="검색 지우기"
-                    onClick={() => {
-                      setQuery("");
-                      search.current?.focus();
-                    }}
-                  >
-                    <X size={13} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
+          <h2 id="servers-title" className="sr-only">
+            서버 목록
+          </h2>
           <span className="sr-only" role="status" aria-atomic="true">
-            {data ? `표시된 서버 ${visibleServers}개` : ""}
+            {data ? `표시된 서버 ${visibleCount}개` : ""}
           </span>
           {error && (
             <div className="connection-error" role="alert">
@@ -186,31 +154,30 @@ export function App() {
               </div>
             )}
             {data &&
-              (empty || !buckets.length ? (
+              (!buckets.length ? (
                 <div className="empty-state">
                   <span className="empty-icon" aria-hidden="true">
                     {empty ? <Server size={23} strokeWidth={1.4} /> : <Search size={23} />}
                   </span>
-                  <h3>{empty ? "등록된 서버가 없어요" : "조건에 맞는 서버가 없어요"}</h3>
+                  <h3>{empty ? "실행 중인 서버가 없어요" : "검색 결과가 없어요"}</h3>
                   {!empty && (
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => {
-                        setQuery("");
-                        setFilter("all");
+                        updateQuery("");
                         search.current?.focus();
                       }}
                     >
-                      필터 초기화
+                      검색 초기화
                     </Button>
                   )}
                 </div>
               ) : (
                 <div className="group-list">
-                  {buckets.map(({ group, members, visible }) => {
+                  {buckets.map(({ group, members, visible }, index) => {
                     const key = group?.id ?? "__ungrouped";
-                    const expanded = fold[key] ?? (!group || !!term || filter !== "all");
+                    const expanded = expandedGroups[key] ?? (!!term || index === 0);
                     return (
                       <ServerSection
                         key={key}
@@ -218,7 +185,7 @@ export function App() {
                         members={members}
                         visible={visible}
                         expanded={expanded}
-                        toggle={() => setFold((prev) => ({ ...prev, [key]: !expanded }))}
+                        toggle={() => setExpandedGroups((prev) => ({ ...prev, [key]: !expanded }))}
                         notify={notify}
                         edit={
                           group
