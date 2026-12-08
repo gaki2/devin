@@ -30,20 +30,33 @@ export function EditGroupDialog({
   returnFocusTo: HTMLElement;
 }) {
   const nameRef = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState(group.name);
-  const [ids, setIds] = useState(() =>
-    data.servers.filter((s) => s.groupId === group.id).map((s) => s.id),
-  );
-  const [primaryId, setPrimaryId] = useState(group.primaryId ?? "");
+  const [draftName, setName] = useState<string | null>(null);
+  const [changes, setChanges] = useState<Record<string, boolean>>({});
+  const [chosenPrimary, setChosenPrimary] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const available = data.servers.filter((s) => !s.groupId || s.groupId === group.id);
-  const web = available.filter((s) => ids.includes(s.id) && s.web && s.url);
+  const currentGroup = data.groups.find((item) => item.id === group.id) ?? group;
+  const name = draftName ?? currentGroup.name;
+  const available = data.servers.filter(
+    (s) => s.status === "running" && (!s.groupId || s.groupId === group.id),
+  );
+  const selected = available.filter((s) => changes[s.id] ?? s.groupId === group.id);
+  const web = selected.filter((s) => s.web && s.url);
+  const hiddenPrimary =
+    currentGroup.primaryId && !available.some((s) => s.id === currentGroup.primaryId);
+  const primaryId =
+    web.find((s) => s.id === chosenPrimary)?.id ??
+    web.find((s) => s.id === currentGroup.primaryId)?.id ??
+    (hiddenPrimary ? "" : (web[0]?.id ?? ""));
+
   function change(server: LocalServer, checked: boolean) {
-    setIds((prev) => (checked ? [...prev, server.id] : prev.filter((id) => id !== server.id)));
-    if (!checked && primaryId === server.id) setPrimaryId("");
-    else if (checked && server.web && server.url && !primaryId && web.length === 0)
-      setPrimaryId(server.id);
+    setChanges((previous) => {
+      const next = { ...previous };
+      if (checked === (server.groupId === group.id)) delete next[server.id];
+      else next[server.id] = checked;
+      return next;
+    });
+    if (!checked && chosenPrimary === server.id) setChosenPrimary("");
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,13 +64,30 @@ export function EditGroupDialog({
     setPending(true);
     setError("");
     try {
+      const edits = available.filter(
+        (s) => changes[s.id] !== undefined && changes[s.id] !== (s.groupId === group.id),
+      );
+      // Apply edits to the latest group membership, including members hidden from the form.
+      const memberIds = new Set(
+        data.servers.filter((s) => s.groupId === group.id).map((s) => s.id),
+      );
+      for (const server of edits) {
+        if (changes[server.id]) memberIds.add(server.id);
+        else memberIds.delete(server.id);
+      }
+      const replacedPrimary = edits.some((s) => s.id === currentGroup.primaryId && !changes[s.id]);
       await api(`/api/groups/${encodeURIComponent(group.id)}`, {
         method: "PATCH",
         body: JSON.stringify(
           updateGroupSchema.parse({
-            name: name.trim(),
-            serverIds: ids,
-            primaryId: primaryId || web[0]?.id || null,
+            name: name.trim() !== currentGroup.name ? name.trim() : undefined,
+            serverIds: edits.length ? [...memberIds] : undefined,
+            primaryId:
+              primaryId &&
+              primaryId !== currentGroup.primaryId &&
+              (primaryId === chosenPrimary || replacedPrimary)
+                ? primaryId
+                : undefined,
           }),
         ),
       });
@@ -95,14 +125,14 @@ export function EditGroupDialog({
         </label>
         <fieldset className="field-group" disabled={pending}>
           <legend>
-            포함할 서버 <span>{ids.length}개 선택</span>
+            포함할 서버 <span>{selected.length}개 선택</span>
           </legend>
           <div className="choice-list">
             {available.map((s) => (
               <label className="choice-row" key={s.id}>
                 <input
                   type="checkbox"
-                  checked={ids.includes(s.id)}
+                  checked={changes[s.id] ?? s.groupId === group.id}
                   onChange={(e) => change(s, e.target.checked)}
                 />
                 <span>
@@ -111,13 +141,6 @@ export function EditGroupDialog({
                     {s.name !== serverName(s) ? `${s.name} · ` : ""}
                     {shortAddress(s)}
                   </small>
-                </span>
-                <span className={s.status === "running" ? "server-state running" : "server-state"}>
-                  <span
-                    aria-hidden="true"
-                    className={s.status === "running" ? "status-dot live" : "status-dot"}
-                  />
-                  {s.status === "running" ? "실행 중" : "종료됨"}
                 </span>
               </label>
             ))}
@@ -133,9 +156,10 @@ export function EditGroupDialog({
             대표 화면
             <select
               disabled={pending}
-              value={primaryId || web[0]?.id || ""}
-              onChange={(e) => setPrimaryId(e.target.value)}
+              value={primaryId}
+              onChange={(e) => setChosenPrimary(e.target.value)}
             >
+              {hiddenPrimary && <option value="">기존 설정 유지</option>}
               {web.map((s) => (
                 <option key={s.id} value={s.id}>
                   {serverName(s)} · {s.name} · {shortAddress(s)}

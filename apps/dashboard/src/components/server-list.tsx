@@ -32,7 +32,6 @@ export function ServerRow({
 }) {
   const [expanded, setExpanded] = useState(false);
   const detailId = useId();
-  const running = server.status === "running";
   const url = webAddress(server);
   const chat = chatAddress(server.threadId);
   const name = serverName(server);
@@ -58,10 +57,6 @@ export function ServerRow({
           </span>
           <span className="sr-only">{roleName ? ` · 포트 ${server.port}` : ""} · 작업 폴더</span>
         </button>
-        <span className={`server-state ${running ? "running" : ""}`}>
-          <span className={`status-dot ${running ? "live" : ""}`} aria-hidden="true" />
-          {running ? "실행 중" : "종료됨"}
-        </span>
         {url ? (
           <a
             className="endpoint"
@@ -118,7 +113,7 @@ export function ServerRow({
             variant="ghost"
             size="icon"
             className="stop-button"
-            disabled={!running || stopping}
+            disabled={stopping}
             aria-busy={stopping}
             aria-label={`${identity} 서버 종료`}
             title={stopping ? "종료 중" : `${server.name || name} (:${server.port}) 종료`}
@@ -163,10 +158,8 @@ export function ServerSection({
   const panelId = useId();
   const titleId = useId();
   const groupName = group?.name || "그룹 없음";
-  const running = members.filter((server) => server.status === "running");
   const stopping = members.some((server) => pending.has(server.id));
-  const visibleIds = new Set(visible.map((server) => server.id));
-  const showGroupStop = running.every((server) => visibleIds.has(server.id));
+  const allMembersVisible = visible.length === members.length;
   const Chevron = expanded ? ChevronDown : ChevronRight;
   const primary = members.find((s) => s.id === group?.primaryId);
   const url = webAddress(primary);
@@ -188,14 +181,10 @@ export function ServerSection({
             <span id={titleId} className="group-title">
               {groupName}
             </span>
-            <span className="group-progress" aria-hidden="true">
-              {visible.length < members.length
-                ? `${members.length}개 중 ${visible.length}개 표시`
-                : `${running.length}/${members.length} 실행 중`}
-            </span>
-            <span className="sr-only">
-              서버 {members.length}개 중 {running.length}개 실행 중
-              {visible.length < members.length && ` · 조건에 맞는 서버 ${visible.length}개`}
+            <span className="group-progress">
+              {allMembersVisible
+                ? `서버 ${members.length}개`
+                : `${members.length}개 중 ${visible.length}개 표시`}
             </span>
           </button>
         </h3>
@@ -229,16 +218,16 @@ export function ServerSection({
             >
               <Pencil aria-hidden="true" size={14} />
             </Button>
-            {showGroupStop && (
+            {allMembersVisible && (
               <Button
                 variant="ghost"
                 size="sm"
                 className="stop-button"
-                title={stopping ? "종료 중" : `실행 중인 서버 ${running.length}개 종료`}
-                aria-label={`${group.name} 그룹 종료 · 실행 중인 서버 ${running.length}개`}
-                disabled={!running.length || stopping}
+                title={stopping ? "종료 중" : `실행 중인 서버 ${members.length}개 종료`}
+                aria-label={`${group.name} 그룹 종료 · 실행 중인 서버 ${members.length}개`}
+                disabled={stopping}
                 aria-busy={stopping}
-                onClick={() => stop(running, group.name)}
+                onClick={() => stop(members, group.name)}
               >
                 <Trash2 aria-hidden="true" size={15} />
                 그룹 종료
@@ -248,32 +237,28 @@ export function ServerSection({
         )}
       </div>
       <div className="group-members" id={panelId} hidden={!expanded}>
-        {expanded &&
-          (visible.length > 0 ? (
-            <div>
-              <div className="row-columns" aria-hidden="true">
-                <span>서버 / 프로젝트</span>
-                <span>상태</span>
-                <span>접속 주소</span>
-                <span>실행한 채팅</span>
-                <span />
-              </div>
-              {/* biome-ignore lint/a11y/noRedundantRoles: Keep unstyled lists exposed to VoiceOver in WebKit. */}
-              <ul className="server-list" aria-label={`${groupName} 서버`} role="list">
-                {visible.map((server) => (
-                  <ServerRow
-                    key={server.id}
-                    server={server}
-                    notify={notify}
-                    stopping={pending.has(server.id)}
-                    stop={() => stop([server])}
-                  />
-                ))}
-              </ul>
+        {expanded && (
+          <div>
+            <div className="row-columns" aria-hidden="true">
+              <span>서버 / 프로젝트</span>
+              <span>접속 주소</span>
+              <span>실행한 채팅</span>
+              <span />
             </div>
-          ) : (
-            <div className="empty-section">그룹 편집에서 서버를 추가해 주세요.</div>
-          ))}
+            {/* biome-ignore lint/a11y/noRedundantRoles: Keep unstyled lists exposed to VoiceOver in WebKit. */}
+            <ul className="server-list" aria-label={`${groupName} 서버`} role="list">
+              {visible.map((server) => (
+                <ServerRow
+                  key={server.id}
+                  server={server}
+                  notify={notify}
+                  stopping={pending.has(server.id)}
+                  stop={() => stop([server])}
+                />
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </section>
   );
